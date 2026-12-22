@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://fmktxddyuuxffvanpllp.supabase.co; script-src 'unsafe-inline' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Life Hub Premium · Sign-in test</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;padding:20px;color:#f6fcff;font:16px/1.45 system-ui;background:radial-gradient(ellipse at 10% 15%,#146265,transparent 60%),radial-gradient(ellipse at 95% 80%,#493185,transparent 60%),#081329}
+main{width:min(100%,440px);min-width:0;padding:clamp(20px,5vw,38px);background:#0d1834ce;border:1px solid #ffffff38;border-radius:30px;box-shadow:0 25px 80px #08102c66;overflow-wrap:anywhere}
+header{display:flex;align-items:center;gap:12px;font-weight:700}i{width:34px;height:34px;border:6px double #87f8e2;border-radius:50% 50% 15%;transform:rotate(45deg)}small{margin-left:auto;font-size:11px;letter-spacing:1px;color:#92ffe6}
+h1{font-size:30px;letter-spacing:-1px;margin:28px 0 12px}button,input{width:100%;font:inherit;border-radius:13px;border:1px solid #ffffff38;padding:12px;background:#06102999;color:white;margin:6px 0 12px}button{cursor:pointer;font-weight:650;background:#ffffff12}button:disabled{opacity:.65;cursor:default}button:hover:enabled{filter:brightness(1.12)}.primary{background:#81eed9;color:#092337}label,p,footer{font-size:14px;color:#c4d4ec}nav{display:flex;gap:8px}nav button{font-size:14px;background:none;border:none;color:#94f6df;padding:8px 0}footer{padding-top:16px;border-top:1px solid #ffffff26}#msg{color:#ffdfa8} [hidden]{display:none!important}
+</style>
+<main><header><i></i> Life Hub Premium <small>AUTH TEST</small></header>
+<h1 id="title">Sign in</h1><p role="status" id="msg">Checking sign-in options…</p>
+<section id="panel" hidden>
+<button id="google">Continue with Google</button>
+<form id="form">
+<label id="mail">Email address<input id="email" type="email" autocomplete="email" required></label>
+<label id="pw">Password<input id="pass" type="password" required autocomplete="current-password"></label>
+<button class="primary" id="submit">Sign in with email</button>
+</form><nav><button id="register">Create account</button><button id="forgot">Forgot password?</button><button id="back">Back to sign in</button></nav>
+<button id="logout">Sign out</button></section>
+<footer>Separate login test · Sync off<br>No Life Hub records or OneDrive access.</footer></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js" integrity="sha384-rwykjmWNwVxboyFmvK9OXN0wj9hnMHA2aAHtits54DuACyCq0M2PrSNxhRb+hvXT" crossorigin="anonymous"></script>
+<script>
+'use strict';
+const url='https://fmktxddyuuxffvanpllp.supabase.co',key='sb_publishable_rE43EX_6MKt1SkQLrKU-HQ_A6IksZzZ';
+const redirect='https://baluk16.github.io/life-hub-v3-premium/life-hub-auth-test.html';
+const $=id=>document.getElementById(id),say=text=>$('msg').textContent=text;
+let auth,mode,google=false,busy=false;
+function show(next,note=''){
+ mode=next;
+ const login=next==='login',reset=next==='reset',forgot=next==='forgot',done=next==='done';
+ $('title').textContent=({login:'Sign in',signup:'Create account',forgot:'Reset password',reset:'Set a new password',done:'Signed in'})[next];
+ $('google').hidden=!login;
+ $('google').disabled=!google;
+ $('google').textContent=google?'Continue with Google':'Google sign-in is disabled in Supabase';
+ $('form').hidden=done;
+ $('mail').hidden=$('email').disabled=reset;
+ $('pw').hidden=$('pass').disabled=forgot;
+ $('pass').value='';$('pass').autocomplete=login?'current-password':'new-password';
+ $('pass').minLength=login?1:12;
+ $('pass').placeholder=login?'':'At least 12 characters';
+ $('submit').textContent=login?'Sign in with email':forgot?'Send reset link':reset?'Save password':'Create account';
+ $('register').hidden=$('forgot').hidden=!login;
+ $('back').hidden=login||done||reset;
+ $('logout').hidden=!(done||reset);
+ $('panel').hidden=false;say(note);
+}
+async function run(fn){
+ if(busy)return;
+ busy=true;$('panel').inert=true;say('Please wait…');
+ try{await fn()}catch(e){say(e.status===429?'Too many attempts. Please wait before trying again.':e.message||'Unable to connect. Try again.')}
+ finally{busy=false;$('panel').inert=false;$('pass').value=''}
+}
+function result(r){if(r.error)throw r.error;return r.data}
+async function signed(){const {user}=result(await auth.getUser());show('done',user.email||'Account verified')}
+$('register').onclick=()=>show('signup','This creates a real Supabase account. Use your own test email.');
+$('forgot').onclick=()=>show('forgot','Open the reset link in this browser on this device.');
+$('back').onclick=()=>show('login');
+$('google').onclick=()=>run(async()=>result(await auth.signInWithOAuth({provider:'google',options:{redirectTo:redirect}})));
+$('logout').onclick=()=>run(async()=>{result(await auth.signOut({scope:'local'}));$('email').value='';show('login','Signed out on this browser.')});
+$('form').onsubmit=e=>{
+ e.preventDefault();
+ run(async()=>{
+ const email=$('email').value.trim(),password=$('pass').value;
+ if(mode==='forgot'){
+ result(await auth.resetPasswordForEmail(email,{redirectTo:redirect}));
+ show('login','If eligible, check your email. Open the link in this browser.');return}
+ if(mode==='reset'){
+ result(await auth.updateUser({password}));show('done','Password updated.');return}
+ if(mode==='signup'){
+ const data=result(await auth.signUp({email,password,options:{emailRedirectTo:redirect}}));
+ if(!data.session){show('login','Check your inbox for a confirmation link. Open it in this browser.');return}
+ }else result(await auth.signInWithPassword({email,password}));
+ await signed()
+ })
+};
+run(async()=>{
+ if(location.origin+location.pathname!==redirect)return say('Open this test from its Life Hub GitHub Pages address to sign in.');
+ if(!window.supabase)return say('Sign-in library unavailable. Check your connection and reload.');
+ const params=new URLSearchParams(location.search),code=params.get('code'),failed=params.has('error')||location.hash.includes('error=');
+ history.replaceState(null,'',location.pathname);
+ auth=supabase.createClient(url,key,{auth:{flowType:'pkce',storageKey:'lifehub-auth-test-v1',detectSessionInUrl:false}}).auth;
+ const response=await fetch(url+'/auth/v1/settings',{headers:{apikey:key},cache:'no-store'});
+ if(!response.ok)throw Error('Unable to check Supabase settings. Reload to retry.');
+ google=(await response.json()).external.google===true;
+ show('login');
+ if(failed)return say('Sign-in was cancelled or the link expired. Try again.');
+ if(code){
+ const data=result(await auth.exchangeCodeForSession(code));
+ if(['PASSWORD_RECOVERY','recovery'].includes(data.redirectType))return show('reset');
+ }
+ if(result(await auth.getSession()).session)await signed();
+});
+</script></html>
