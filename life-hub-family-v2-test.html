@@ -1,0 +1,181 @@
+<!doctype html><html lang="en"><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1"><meta name=referrer content=no-referrer>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://fmktxddyuuxffvanpllp.supabase.co; style-src 'unsafe-inline'; script-src 'unsafe-inline' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js; form-action 'none'; base-uri 'none'">
+<title>Family · Life Hub Premium</title>
+<style>
+*{box-sizing:border-box}body{--ink:#f1f7ff;--soft:#bbcae5;--glass:#101c37db;--line:#ffffff28;--field:#0d1831;--mint:#88f3dc;color-scheme:dark;background:radial-gradient(ellipse at top left,#157675,transparent 57%),radial-gradient(ellipse at bottom right,#54398b,transparent 60%),#0b1229;color:var(--ink);font:16px/1.45 system-ui;margin:0;padding:24px 14px;min-height:100svh;display:grid;place-items:center}
+body.light{color-scheme:light;--ink:#122039;--soft:#405474;--glass:#ffffffdd;--line:#26466c33;--field:#f8fbff;--mint:#00695e;background:linear-gradient(130deg,#aeefea,#f2f5ff,#d6c5fa)}
+main{width:min(100%,560px);min-width:0;background:var(--glass);border:1px solid var(--line);border-radius:30px;box-shadow:0 26px 70px #02092135;padding:clamp(20px,5vw,36px)}
+header,section{display:flex;align-items:center;gap:14px}header{justify-content:space-between;padding-bottom:18px;border-bottom:1px solid var(--line)}small,a,#msg{color:var(--mint)}small{letter-spacing:2px;font-size:11px}section{margin:22px 0}h1{margin:0;font-size:25px}p,label,footer{font-size:14px;color:var(--soft);overflow-wrap:anywhere}#avatar{flex:none;width:62px;height:62px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#91ffe3,#ada4ff);color:#152441;font-size:21px;font-weight:bold}
+label{display:block;margin:14px 0}input,select,button{display:block;width:100%;margin-top:6px;padding:12px;border-radius:13px;border:1px solid var(--line);font:inherit;font-size:16px;background:var(--field);color:var(--ink)}button{font-weight:650;cursor:pointer}button:disabled{opacity:.55}#save{background:#88f3dc;color:#102944;margin-top:20px}#out{width:auto;padding:8px 12px;font-size:14px;margin:0}footer{border-top:1px solid var(--line);padding-top:15px;margin-top:20px}fieldset{border:0;padding:0;margin:0;min-width:0} [hidden]{display:none!important}
+
+article,details{padding:16px;margin:16px 0;border:1px solid var(--line);border-radius:18px;background:#ffffff07;overflow-wrap:anywhere}
+summary{cursor:pointer;font-weight:650}h2{font-size:20px;margin:4px 0}h3{font-size:16px;margin:18px 0 6px}
+button{margin:10px 0}button.primary{background:#87f3da;color:#102641}button.danger{color:#ffbbba}
+hr{border:0;border-top:1px solid var(--line);margin:16px 0}#who{margin-bottom:0}#msg:empty{display:none}#msg{outline:none}a{display:inline-block;padding:8px}
+
+article>small{background:#84e9da18;padding:5px 10px;border-radius:20px;font-weight:700;letter-spacing:1px}
+article h2{margin-top:14px}article details{margin:16px 0 0;padding:12px}
+.person{display:flex;gap:12px;align-items:center;margin:14px 0}.person b{flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:50%;color:#10213e;background:linear-gradient(140deg,#8affe1,#bbbaff)}
+.person span{min-width:0}button.danger{border-color:#ffbbba55}details summary{padding:5px 0}button:focus-visible,summary:focus-visible{outline:2px solid #94ffdf}
+@media(max-width:460px){main{padding:16px}article{padding:13px}h1{font-size:23px}#avatar{width:48px;height:48px}}
+</style>
+<main><header><strong>Life Hub Premium</strong><button hidden id=out>Sign out</button></header>
+<section><div id=avatar><svg width="34" height="34" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 15 16 4l13 11M7 12v15h18V12M13 27v-9h6v9"/></svg></div><div><small>FAMILY · V2</small><h1>My families</h1></div></section>
+<p id=who></p><p id=msg role=status tabindex=-1>Checking your session…</p>
+<a hidden id=login href="life-hub-auth-test.html" target="_blank" rel="noopener">Open sign-in page ↗</a>
+<div hidden id=app>
+<div id=list></div>
+<details id=create><summary>Create a new group</summary>
+<form id=newfamily><label>Choose a family name<input id=family required maxlength=80 autocomplete=off placeholder="Enter a name"></label>
+<p>You’ll be the owner. Members will see this name. For invitations, use the recipient email field inside an existing group.</p>
+<button class=primary>Create family</button></form></details>
+<details><summary>Join with an invitation code</summary>
+<p>Use the account matching the invited email. Only accept a code from someone you trust. The owner will see your account ID.</p>
+<form id=join><label>Invitation code<input id=code required autocomplete=off></label><button class=primary>Accept invitation</button></form></details>
+<div id=archive></div><button id=refresh>Refresh families</button></div>
+<footer>Changes are saved to Supabase after confirmation. Personal records stay private. Life Hub sync is off.</footer></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js" integrity="sha384-rwykjmWNwVxboyFmvK9OXN0wj9hnMHA2aAHtits54DuACyCq0M2PrSNxhRb+hvXT" crossorigin="anonymous"></script>
+<script>'use strict';
+const url='https://fmktxddyuuxffvanpllp.supabase.co',key='sb_publishable_rE43EX_6MKt1SkQLrKU-HQ_A6IksZzZ';
+const $=id=>document.getElementById(id);
+let db,user,busy=false;
+function say(s){$('msg').textContent=s;$('msg').focus()}
+function add(parent,tag,text){
+ const n=document.createElement(tag);n.textContent=text;parent.append(n);return n;
+}
+function button(parent,label,action){
+ const b=add(parent,'button',label);b.type='button';b.onclick=action;return b;
+}
+function check(r){if(r.error)throw r.error;return r.data}
+function row(name,id){return db.from(name).delete().eq('family_id',id)}
+
+function valid(name){return name.length>0 && name.length<=80 && !name.includes('@')}
+function person(a,name,role){
+ const d=add(a,'div','');d.className='person';
+ add(d,'b',name.split(/\s+/).slice(0,2).map(x=>Array.from(x)[0]).join('').toUpperCase().slice(0,2));
+ const label=add(d,'span','');add(label,'strong',name);add(label,'br','');add(label,'small',role);
+}
+function settings(a,f,blocked){
+ const panel=add(a,'details','');add(panel,'summary','Group settings');
+ button(panel,'Rename family',()=>{
+  const name=prompt('New name for '+f.name,f.name)?.trim();
+  if(name==null||name===f.name)return;
+  if(!valid(name))return say('Use a group name without an @ sign, up to 80 characters.');
+  change('Rename “'+f.name+'” to “'+name+'”?',()=>db.from('families').update({name}).eq('id',f.id).eq('name',f.name).select().single());
+ });
+ const id=f.id.slice(0,8);
+ if(id==='5b0807d7')return add(panel,'p','Protected group · removal disabled.');
+ if(blocked)return add(panel,'p','Remove all other members and clear all invitations before removing this group.');
+ add(panel,'p','Remove this owner-only group from your list. A private copy is kept for restoration.');
+ button(panel,'Remove empty family',()=>{
+  const phrase='REMOVE '+id;
+  const typed=prompt('Remove “'+f.name+'”? Type '+phrase+' to continue.');
+  if(typed===null)return;
+  if(typed!==phrase)return say('Confirmation did not match. Nothing changed.');
+  change('Move “'+f.name+'” ('+id+') to Removed families?',()=>db.rpc('lh_v2_remove',{group_id:f.id,expected_name:f.name,confirmation:typed}));
+ }).className='danger';
+}
+function archive(rows){
+ const root=$('archive');root.replaceChildren();if(!rows.length)return;
+ const panel=add(root,'details','');add(panel,'summary','Removed families · '+rows.length);
+ for(const r of rows){
+  add(panel,'p',r.name+' · '+r.id.slice(0,8));
+  button(panel,'Restore family',()=>{
+   const name=prompt('Choose a name for the restored family',valid(r.name)?r.name:'')?.trim();
+   if(name==null)return;
+   if(!valid(name))return say('Use a name without an @ sign, up to 80 characters.');
+   change('Restore group '+r.id.slice(0,8)+' as “'+name+'”?',()=>db.rpc('lh_v2_restore',{group_id:r.id,new_name:name}));
+  });
+ }
+}
+function render(f,members,invites){
+ const a=add($('list'),'article',''),owner=f.owner_id===user.id;
+ add(a,'small',owner?'OWNER':'MEMBER');add(a,'h2',f.name);
+ add(a,'p','Group ID · '+f.id.slice(0,8));
+ if(!owner){
+  const self=members.find(m=>m.user_id===user.id);
+  if(!self)return add(a,'p','Refresh to check membership.');
+  person(a,self.family_alias||'You','Member');
+  add(a,'p','Optional nickname visible to you and the owner. Leave blank to clear it.');
+  button(a,'Edit nickname',()=>{
+   const name=prompt('Your nickname in '+f.name,self.family_alias||'')?.trim();
+   if(name==null)return;
+   if(name.includes('@')||name.length>40)return say('Choose up to 40 characters without @.');
+   change(name?'Share “'+name+'” with the owner?':'Clear your nickname?',()=>db.from('family_members').update({family_alias:name||null}).eq('family_id',f.id).eq('user_id',user.id).eq('joined_at',self.joined_at).select().single());
+  });
+  button(a,'Leave family',()=>change('Leave '+f.name+'?',()=>row('family_members',f.id).eq('user_id',user.id).select().single())).className='danger';
+  return;
+ }
+ add(a,'h3','Members · '+(members.length+1));person(a,'You','Owner');
+ for(const m of members){
+  person(a,m.family_alias||'Member','Member · '+m.user_id.slice(0,8));
+  button(a,'Remove member',()=>change('Remove '+m.user_id+' from '+f.name+'?',()=>row('family_members',f.id).eq('user_id',m.user_id).eq('joined_at',m.joined_at).select().single())).className='danger';
+ }
+ add(a,'hr','');add(a,'h3','Invite someone to '+f.name);
+ add(a,'p','No email is sent. Share the code privately with the recipient. It expires in seven days.');
+ const form=add(a,'form',''),label=add(form,'label','Recipient email'),input=add(label,'input','');
+ input.type='email';input.required=true;input.maxLength=254;input.autocomplete='off';
+ add(form,'button','Create invitation').className='primary';
+ form.onsubmit=e=>{
+  e.preventDefault();const email=input.value.trim().toLowerCase();
+  if(email===user.email.toLowerCase())return say('Choose a different email address.');
+  change('Create a private invitation for '+email+' to join '+f.name+'?',()=>db.from('family_invitations').insert({family_id:f.id,email}).select().single());
+ };
+ if(invites.length)add(a,'h3','Invitations · '+invites.length);
+ for(const i of invites){
+  const expired=Date.parse(i.expires_at)<=Date.now();
+  add(a,'hr','');add(a,'strong',i.email);add(a,'p',(expired?'Expired · ':'Expires · ')+new Date(i.expires_at).toLocaleString());
+  if(!expired)button(a,'Copy invitation code',async()=>{
+   try{await navigator.clipboard.writeText(i.id);say('Code copied. Share privately with the intended recipient.')}
+   catch{prompt('Copy this invitation code',i.id)}
+  });
+  button(a,expired?'Clear expired invitation':'Revoke invitation',()=>change('Remove the invitation for '+i.email+'?',()=>row('family_invitations',f.id).eq('id',i.id).select().single())).className='danger';
+ }
+ settings(a,f,members.length||invites.length);
+}
+async function load(){
+ const removed=check(await db.rpc('lh_v2_removed'));
+ const [families,members,invites]=await Promise.all(['families','family_members','family_invitations'].map(async t=>check(await db.from(t).select('*'))));
+ archive(removed);$('list').replaceChildren();
+ for(const f of families)render(f,members.filter(m=>m.family_id===f.id),invites.filter(i=>i.family_id===f.id));
+ $('create').open=!families.length;$('app').hidden=false;
+}
+async function change(question,action){
+ if(busy||!confirm(question))return;
+ busy=true;$('app').inert=true;$('out').disabled=true;say('Saving…');
+ let saved=false;
+ try{
+  const s=check(await db.auth.getSession()).session;
+  if(s?.user.id!==user.id)throw Error();
+  check(await action());saved=true;$('family').value='';$('code').value='';
+  await load();say('Saved. Family list refreshed.');
+ }catch(e){say(saved?'Saved. Refresh to reload the family list.':e.code==='23505'?'Already listed. Check existing members and invitations.':e.code==='P0001'&&question.startsWith('Join')?'Invitation unavailable. Check the code, expiry and verified email.':'Unable to confirm the change. Refresh before trying again.')}
+ finally{busy=false;$('app').inert=false;$('out').disabled=false}
+}
+$('newfamily').onsubmit=e=>{
+ e.preventDefault();const name=$('family').value.trim();
+ if(!valid(name))return say('Enter a group name without @. Use the invitation form for email addresses.');
+ change('Create “'+name+'” with you as owner?',()=>db.from('families').insert({name}).select().single());
+};
+$('join').onsubmit=e=>{
+ e.preventDefault();const id=$('code').value.trim();
+ if(!/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))return say('Check the invitation code.');
+ change('Join the family associated with this code?',()=>db.rpc('lifehub_accept_invite_v1',{invite_id:id}));
+};
+$('refresh').onclick=()=>location.reload();
+$('out').onclick=async()=>{try{check(await db.auth.signOut({scope:'local'}));location.reload()}catch{say('Could not sign out. Check your connection.')}};
+async function start(){
+ if(location.origin+location.pathname!=='https://baluk16.github.io/life-hub-v3-premium/life-hub-family-v2-test.html')return say('Use the published GitHub Pages address to open this test.');
+ db=supabase.createClient(url,key,{auth:{storageKey:'lifehub-auth-test-v1',flowType:'pkce',detectSessionInUrl:false}});
+ db.auth.onAuthStateChange((event,s)=>{if(user&&s?.user.id!==user.id){$('app').hidden=true;location.reload()}});
+ const session=check(await db.auth.getSession()).session;
+ if(!session){$('login').hidden=false;return say('Sign in, then return here and refresh.')}
+ user=check(await db.auth.getUser()).user;
+ if(user.is_anonymous||!user.email_confirmed_at)return say('A confirmed email address is required.');
+ $('out').hidden=false;$('who').textContent=user.email;
+ await load();$('msg').textContent='';
+}
+window.onpageshow=e=>{if(e.persisted)location.reload()};
+start().catch(()=>say('Unable to load families. Check your sign-in and connection, then refresh.'));
+</script></html>
