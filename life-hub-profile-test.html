@@ -1,0 +1,109 @@
+<!doctype html><html lang="en"><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1"><meta name=referrer content=no-referrer>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://fmktxddyuuxffvanpllp.supabase.co; style-src 'unsafe-inline'; script-src 'unsafe-inline' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js; form-action 'none'; base-uri 'none'">
+<title>My profile · Life Hub Premium</title>
+<style>
+*{box-sizing:border-box}body{--ink:#f1f7ff;--soft:#bbcae5;--glass:#101c37db;--line:#ffffff28;--field:#0d1831;--mint:#88f3dc;color-scheme:dark;background:radial-gradient(ellipse at top left,#157675,transparent 57%),radial-gradient(ellipse at bottom right,#54398b,transparent 60%),#0b1229;color:var(--ink);font:16px/1.45 system-ui;margin:0;padding:24px 14px;min-height:100svh;display:grid;place-items:center}
+body.light{color-scheme:light;--ink:#122039;--soft:#405474;--glass:#ffffffdd;--line:#26466c33;--field:#f8fbff;--mint:#00695e;background:linear-gradient(130deg,#aeefea,#f2f5ff,#d6c5fa)}
+main{width:min(100%,560px);min-width:0;background:var(--glass);border:1px solid var(--line);border-radius:30px;box-shadow:0 26px 70px #02092135;padding:clamp(20px,5vw,36px)}
+header,section{display:flex;align-items:center;gap:14px}header{justify-content:space-between;padding-bottom:18px;border-bottom:1px solid var(--line)}small,a,#msg{color:var(--mint)}small{letter-spacing:2px;font-size:11px}section{margin:22px 0}h1{margin:0;font-size:25px}p,label,footer{font-size:14px;color:var(--soft);overflow-wrap:anywhere}#avatar{flex:none;width:62px;height:62px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#91ffe3,#ada4ff);color:#152441;font-size:21px;font-weight:bold}
+label{display:block;margin:14px 0}input,select,button{display:block;width:100%;margin-top:6px;padding:12px;border-radius:13px;border:1px solid var(--line);font:inherit;font-size:16px;background:var(--field);color:var(--ink)}button{font-weight:650;cursor:pointer}button:disabled{opacity:.55}#save{background:#88f3dc;color:#102944;margin-top:20px}#out{width:auto;padding:8px 12px;font-size:14px;margin:0}footer{border-top:1px solid var(--line);padding-top:15px;margin-top:20px}fieldset{border:0;padding:0;margin:0;min-width:0} [hidden]{display:none!important}
+</style>
+<main><header><strong>Life Hub Premium</strong><button hidden id=out>Sign out</button></header>
+<section><div id=avatar>LH</div><div><small>PRIVATE PROFILE</small><h1>My profile</h1></div></section>
+<a hidden id=login href="life-hub-auth-test.html" target="_blank" rel="noopener">Open sign-in page ↗</a>
+<form hidden id=form><fieldset id=fields>
+<label>Display name<input required id=name maxlength=80 autocomplete=nickname placeholder="How should we greet you?"></label>
+<label>Preferred currency<select required id=currency><option value="">Choose your currency</option></select></label>
+<label>Preferred language<select id=language><option value=en>English</option><option value=ms>Bahasa Melayu</option><option value=ta>தமிழ்</option><option value=zh>中文</option><option value=hi>हिन्दी</option></select></label>
+<label>Time zone<select id=timezone required></select></label>
+<label>Appearance<select id=theme><option value=auto>Automatic · follow device</option><option value=light>Light</option><option value=dark>Dark</option></select></label>
+<button id=save>Save profile</button></fieldset></form>
+<p id=msg role=status>Checking your session…</p>
+<footer>Test page · Save writes your name and preferences to your Supabase account. Language is a preference only. Life Hub sync is off.</footer></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js" integrity="sha384-rwykjmWNwVxboyFmvK9OXN0wj9hnMHA2aAHtits54DuACyCq0M2PrSNxhRb+hvXT" crossorigin="anonymous"></script>
+<script>'use strict';
+const url='https://fmktxddyuuxffvanpllp.supabase.co',key='sb_publishable_rE43EX_6MKt1SkQLrKU-HQ_A6IksZzZ';
+const $=id=>document.getElementById(id),say=s=>$('msg').textContent=s;
+const media=matchMedia('(prefers-color-scheme: light)');
+function preview(){
+ const initials=$('name').value.trim().split(/\s+/).slice(0,2).map(w=>Array.from(w)[0]).join('');
+ $('avatar').textContent=initials.toUpperCase()||'LH';
+ document.body.classList.toggle('light',$('theme').value==='light'||$('theme').value==='auto'&&media.matches);
+}
+media.onchange=preview;$('form').oninput=preview;
+function options(id,items,format=x=>x){for(const item of new Set(items))$(id).add(new Option(format(item),item))}
+const currencies=['SGD','MYR','GBP','USD','EUR','INR','AUD','CAD','JPY','NZD','AED','CHF','CNY','HKD','THB','IDR','PHP'];
+const labels=Intl.DisplayNames?new Intl.DisplayNames('en',{type:'currency'}):null;
+options('currency',currencies.concat(Intl.supportedValuesOf?.('currency')||[]),c=>labels?c+' · '+labels.of(c):c);
+options('timezone',[Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC','UTC','Asia/Singapore','Asia/Kuala_Lumpur','Europe/London',...Intl.supportedValuesOf?.('timeZone')||[]]);
+preview();
+let auth,uid,original=[],busy=false;
+const tables=['profiles','user_preferences'];
+function clearView(){
+ $('form').hidden=true;$('form').reset();$('out').hidden=true;original=[];uid=null;preview();
+}
+async function session(){
+ const {data,error}=await auth.getSession();
+ if(error)throw error;
+ return data.session;
+}
+async function request(token,i,next){
+ const old=original[i],params=new URLSearchParams({user_id:'eq.'+uid});
+ if(next&&old)for(const k of Object.keys(next))params.set(k,old[k]===null?'is.null':'eq.'+old[k]);
+ const method=!next?'GET':old?'PATCH':'POST';
+ const res=await fetch(url+'/rest/v1/'+tables[i]+(method==='POST'?'':'?'+params),{
+ method,cache:'no-store',headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json',Prefer:'return=representation'},body:JSON.stringify(next)});
+ if(!res.ok)throw Error('Database response '+res.status);
+ const rows=await res.json();
+ if(rows.length>1||next&&!rows.length||rows.some(r=>r.user_id!==uid))throw Error('Profile changed or access denied');
+ return rows[0];
+}
+async function load(){
+ const s=await session();
+ if(!s){clearView();$('login').hidden=false;say('Sign in, then return to this tab and refresh.');return}
+ const {data,error}=await auth.getUser(s.access_token);
+ if(error||!data.user||data.user.is_anonymous)throw Error('Sign in again');
+ uid=data.user.id;$('out').hidden=false;$('login').hidden=true;
+ const rows=await Promise.all(tables.map((_,i)=>request(s.access_token,i)));
+ if((await session())?.user.id!==uid)throw Error('Account changed');
+ original=rows;
+ $('name').value=rows[0]?.display_name||'';
+ for(const k of ['currency','timezone','language','theme']){
+ const v=rows[1]?.[k];if(!v)continue;
+ if(!Array.from($(k).options).some(o=>o.value===v))options(k,[v]);
+ $(k).value=v;
+ }
+ preview();$('form').hidden=false;say(rows.every(Boolean)?'Profile loaded.': 'Choose your currency and complete your profile.');
+}
+$('form').onsubmit=async e=>{
+ e.preventDefault();if(busy)return;
+ const name=$('name').value.trim();if(!name)return say('Enter a display name.');
+ const next=[{display_name:name},Object.fromEntries(['currency','timezone','language','theme'].map(k=>[k,$(k).value]))];
+ if(!confirm('Save these profile details to your signed-in Supabase account?'))return;
+ busy=true;$('fields').disabled=$('out').disabled=true;say('Saving…');
+ try{
+ const s=await session();if(!uid||s?.user.id!==uid)throw Error();
+ for(let i of [0,1]){
+ if(Object.keys(next[i]).some(k=>original[i]?.[k]!==next[i][k]))await request(s.access_token,i,next[i]);
+ }
+ await load();
+ if(!next.every((r,i)=>Object.keys(r).every(k=>original[i]?.[k]===r[k])))throw Error();
+ say('Profile saved and verified.');
+ $('fields').disabled=false;
+ }catch{say('Could not verify both saves. Some changes may have been saved. Refresh and review before retrying.')}
+ finally{busy=false;$('out').disabled=false}
+};
+$('out').onclick=async()=>{
+ try{const {error}=await auth.signOut({scope:'local'});if(error)throw error;location.reload()}
+ catch{say('Sign-out failed. Check your connection and try again.')}
+};
+if(location.origin+location.pathname!=='https://baluk16.github.io/life-hub-v3-premium/life-hub-profile-test.html')say('Open the published GitHub Pages test link to continue.');
+else if(!window.supabase)say('Sign-in library unavailable. Refresh to retry.');
+else{
+ auth=supabase.createClient(url,key,{auth:{flowType:'pkce',storageKey:'lifehub-auth-test-v1',detectSessionInUrl:false}}).auth;
+ auth.onAuthStateChange((event,s)=>{if(uid&&s?.user.id!==uid){clearView();say('Session changed. Refresh to continue.')}});
+ window.onpageshow=e=>{if(e.persisted)location.reload()};
+ load().catch(e=>say('Unable to load profile. '+e.message+'. Refresh to retry.'));
+}
+</script></html>
