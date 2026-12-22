@@ -1,0 +1,66 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'"><title>Life Hub · Recovery checks</title>
+<style>*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top left,#164957,transparent 65%),#10132b;color:#eefaff;font:16px/1.5 system-ui;min-height:100vh;padding:6vh 5vw}main{max-width:660px;margin:auto;background:#101731b8;border:1px solid #ffffff30;border-radius:26px;padding:clamp(18px,5vw,42px)}small,b{color:#80e9d6}h1{line-height:1.1}p{color:#c1cce1}button{background:#80e9d6;border:0;padding:14px 22px;border-radius:14px;font:bold 16px system-ui;color:#102538}div{display:flex;justify-content:space-between;border-top:1px solid #ffffff22;padding:10px 0;gap:10px}</style>
+<main><small>LIFE HUB V3　 /　 OFFLINE LAB</small><h1>Sync recovery checks</h1><p>Simulated OneDrive and temporary sample records. No sign-in, network calls or saved data. Automatic sync is off.</p><button id="run">Run checks</button><h3 id="status" aria-live="polite">Ready to test</h3><section></section></main>
+<script>
+'use strict';
+// Extracted from persistence-fix-test at 3e84ed28
+const v3Text=new TextEncoder(),v3Decode=new TextDecoder();
+const v3B64=b=>btoa(Array.from(b,c=>String.fromCharCode(c)).join(''));
+const v3Unb64=x=>Uint8Array.from(atob(x),c=>c.charCodeAt(0));
+async function v3Key(pass,salt){const raw=await crypto.subtle.importKey('raw',v3Text.encode(pass),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:310000,hash:'SHA-256'},raw,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function v3Encrypt(pass,payload){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));const key=await v3Key(pass,salt);const ciphertext=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,v3Text.encode(JSON.stringify(payload))));return JSON.stringify({app:'Life Hub V3',format:'encrypted-v1',salt:v3B64(salt),iv:v3B64(iv),ciphertext:v3B64(ciphertext),backedUpAt:new Date().toISOString()})}
+async function v3Decrypt(pass,obj){if(obj.app!=='Life Hub V3'||obj.format!=='encrypted-v1')throw Error('Not an encrypted V3 backup');const key=await v3Key(pass,v3Unb64(obj.salt));return JSON.parse(v3Decode.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:v3Unb64(obj.iv)},key,v3Unb64(obj.ciphertext))))}
+
+const validSample=x=>x&&x.type==='lifehub-full-integration-sample-v3'&&['computer','iphone'].includes(x.role)&&Number.isInteger(x.rev)&&x.rev>=1&&Array.isArray(x.work?.ot)&&Array.isArray(x.finance?.countryExpenses)&&Array.isArray(x.wellness?.activityHistory)&&typeof x.settings?.language==='string';
+
+const prefix='lifehub-v3-full-integration-v3-isolated-';const sample=(role,rev)=>({type:'lifehub-full-integration-sample-v3',role,rev,work:{ot:[{id:'ot-sample',date:'2026-12-21',hours:2}],shifts:[{id:'shift-sample',date:'2026-12-21',start:'09:00',end:'19:00'}]},finance:{countryExpenses:[{id:'expense-sample',country:'SG',currency:'SGD',expected:12,actual:12,rate:1}],incomeEntries:[]},wellness:{activityHistory:[{id:'gym-sample',name:'Gym',minutes:30,source:'Manual'}]},settings:{language:'en',currency:'SGD'}});const path=async t=>'/me/drive/items/'+await v3AppFolderId(t)+':/'+encodeURIComponent(prefix+el('v2code').value.trim().toLowerCase()+'.json');const changed=(a,b)=>JSON.stringify(a)!==JSON.stringify(b);function resetButtons(){previewAt=0;el('v2upload').disabled=true;el('v2apply').disabled=true;decision=null}function validate(){const code=el('v2code').value.trim(),pass=el('v2pass').value;if(!/^[a-f0-9]{24,40}$/i.test(code))throw Error('Use a generated test code, same on both devices.');if(pass.length<12)throw Error('Test passphrase must be at least 12 characters.');return pass}async function fetchRemote(t,p,pass){let r;try{r=await v3Graph(p,t)}catch(e){if(e.status===404)return {info:null,data:null};throw e}const m=await r.json();const md=await (await v3Graph('/me/drive/items/'+encodeURIComponent(m.id),t)).json();const url=md['@microsoft.graph.downloadUrl'];if(typeof url!=='string'||!url.startsWith('https://'))throw Error('No valid OneDrive download URL');const resp=await fetch(url);if(!resp.ok)throw Error('Encrypted sample download failed: '+resp.status);const encrypted=await resp.json();const payload=await v3Decrypt(pass,encrypted);if(payload?.type!=='lifehub-full-integration-sample-v3'||!payload.sample||payload.sample.type!=='lifehub-full-integration-sample-v3'||!Array.isArray(payload.sample.work?.ot)||!Array.isArray(payload.sample.finance?.countryExpenses)||!Array.isArray(payload.sample.wellness?.activityHistory)||typeof payload.sample.settings?.language!=='string')throw Error('Unexpected sample format');if(!validSample(payload.sample)||!Array.isArray(payload.sample.work.shifts)||!Array.isArray(payload.sample.finance.incomeEntries)||!payload.sample.finance.countryExpenses.every(e=>e?.id&&Number.isFinite(e.actual)))throw Error('Invalid sample fields');return {info:m,data:payload.sample}}async function check(){resetButtons();const pass=validate();const t=await v3Token('sync');if(!t)throw Error('Microsoft sign-in required');const p=await path(t);const result=await fetchRemote(t,p,pass);info=result.info;remote=result.data;previewAt=Date.now();if(!remote){decision=local?'UPLOAD_FIRST':'MISSING';el('v2upload').disabled=decision!=='UPLOAD_FIRST';show(decision==='UPLOAD_FIRST'?'No cloud sample for this test code. Review then confirm isolated upload.':'No sample found. Stage on computer first.');return}if(!local){decision='DOWNLOAD';el('v2apply').disabled=false;show('Preview: '+remote.role+' revision '+remote.rev+'. Encrypted cloud sample decrypted. No records changed.');return}if(!base){decision='PAUSE_CONFLICT';show('No trusted baseline. Conflict protection paused. Use a fresh test code.');return}const lc=changed(local,base),rc=changed(remote,base);decision=lc&&rc?'PAUSE_CONFLICT':lc?'UPLOAD':rc?'DOWNLOAD':'NO_CHANGE';el('v2upload').disabled=decision!=='UPLOAD';el('v2apply').disabled=decision!=='DOWNLOAD';show('Decision: '+decision+'. No records changed.')}
+async function guarded(fn){if(busy)return;busy=true;try{await fn()}catch(e){resetButtons();show('PAUSED: '+(e?.message||String(e))+'. No Life Hub records changed.')}finally{busy=false}}
+const fields={},el=id=>fields[id]??={},copy=structuredClone;
+let local,base,remote,info,decision,busy,previewAt,message,mode,body,disk;
+const show=s=>message=s,v3Token=async()=>true,v3AppFolderId=async()=>'mock';
+async function v3Graph(){
+ if(mode==='offline')throw Error('Offline');
+ if(mode==='expired')throw Error('Sign in again');
+ return {json:async()=>({id:'mock',eTag:'v2','@microsoft.graph.downloadUrl':'https://example.invalid/'})}
+}
+async function fetch(){return new Response(mode==='broken'?'[':body,{status:mode==='failed'?503:200})}
+// Proposed apply step uses a single simulated storage transaction.
+function commit(){
+ if(decision!=='DOWNLOAD'||Date.now()-previewAt>120000)throw Error('Preview required');
+ const next=copy(remote), saved=JSON.stringify([next,next]);
+ if(mode==='quota')throw Error('Storage full');
+ disk=saved;local=next;base=copy(next);resetButtons();
+}
+const run=document.querySelector('button'),statusLine=document.querySelector('h3'),rows=document.querySelector('section');
+run.onclick=async()=>{
+ run.disabled=true;rows.replaceChildren();statusLine.textContent='Checking…';
+ try{
+ const random=()=>v3B64(crypto.getRandomValues(new Uint8Array(24)));
+ const pass=random(),incoming=sample('iphone',2),seal=s=>v3Encrypt(pass,{type:s.type,sample:s});
+ el('v2code').value='a'.repeat(32);
+ const good=await seal(incoming),bad=JSON.parse(good);
+ bad.ciphertext=(bad.ciphertext.startsWith('A')?'B':'A')+bad.ciphertext.slice(1);
+ const cases=[
+ ['Offline','offline','Offline'],['Download failed','failed','503'],['Expired session','expired','Sign in again'],['Malformed JSON','broken','PAUSED'],['Wrong passphrase','wrong','PAUSED'],['Damaged ciphertext','damage','PAUSED'],['Missing settings','missing','Unexpected sample'],['Invalid expense','expense','Invalid sample fields'],['Both devices edited','conflict','PAUSE_CONFLICT'],['Storage full','quota','Storage full'],['Reconnect and recheck','retry','success']];
+ let count=0;
+ for(const [label,test,expected] of cases){
+ mode=test;body=good;message='';base=sample('computer',1);local=copy(base);
+ if(test==='conflict')local.rev++;
+ disk=JSON.stringify([local,base]);const original=disk;
+ el('v2pass').value=test==='wrong'?random():pass;
+ if(test==='damage')body=JSON.stringify(bad);
+ if(test==='missing')body=await seal({...incoming,settings:null});
+ if(test==='expense'){const x=copy(incoming);x.finance.countryExpenses[0].actual='oops';body=await seal(x)}
+ decision='DOWNLOAD';remote=copy(incoming);previewAt=Date.now();el('v2apply').disabled=false;
+ const unchanged=()=>disk===original&&JSON.stringify([local,base])===original;
+ let ok=true;
+ if(test==='retry'){mode='offline';await guarded(check);ok=unchanged()&&!decision&&message.includes('Offline');mode='online'}
+ await guarded(check);
+ if(test==='quota'||test==='retry')await guarded(commit);
+ ok=ok&&el('v2apply').disabled&&el('v2upload').disabled&&(expected==='success'?disk===JSON.stringify([incoming,incoming])&&disk===JSON.stringify([local,base]):unchanged()&&message.includes(expected)&&decision===(test==='conflict'?'PAUSE_CONFLICT':null));
+ const row=document.createElement('div'),badge=document.createElement('b');badge.textContent=ok?'PASS':'FAIL';if(ok)count++;else badge.style.color='salmon';row.append(label,badge);rows.append(row);
+ }
+ statusLine.textContent=count+' of '+cases.length+' checks passed';
+ }catch(e){statusLine.textContent='Stopped • '+e.message}finally{el('v2pass').value='';run.disabled=false}
+};
+</script>
